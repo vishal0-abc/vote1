@@ -1,0 +1,127 @@
+<?php
+session_start();
+
+/* DATABASE CONNECTION */
+$conn = mysqli_connect("localhost", "root", "", "online_voting");
+if (!$conn) {
+    die("Database connection failed");
+}
+
+/* USER LOGIN */
+if (isset($_POST['login'])) {
+    $username = $_POST['username'];
+    $phone = $_POST['phone'];
+    $password = $_POST['password'];
+
+    $check = mysqli_query($conn, "SELECT * FROM users WHERE phone='$phone'");
+    
+    if (mysqli_num_rows($check) == 0) {
+        // New user registration
+        mysqli_query($conn, "INSERT INTO users (username, phone, password) 
+        VALUES ('$username', '$phone', '$password')");
+    }
+
+    $user = mysqli_fetch_assoc(mysqli_query($conn, 
+        "SELECT * FROM users WHERE phone='$phone' AND password='$password'"));
+
+    if ($user) {
+        $_SESSION['user_id'] = $user['id'];
+        $_SESSION['has_voted'] = $user['has_voted'];
+    }
+}
+
+/* VOTING */
+if (isset($_POST['vote'])) {
+    $candidate_id = $_POST['candidate'];
+    $user_id = $_SESSION['user_id'];
+
+    mysqli_query($conn, "UPDATE candidates SET votes = votes + 1 WHERE id='$candidate_id'");
+    mysqli_query($conn, "UPDATE users SET has_voted = 1 WHERE id='$user_id'");
+
+    $_SESSION['has_voted'] = 1;
+}
+
+/* ADMIN VIEW */
+$is_admin = (isset($_GET['admin']) && $_GET['admin'] == "true");
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+<title>Secure Online Voting System</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gray-100 min-h-screen flex justify-center items-center">
+
+<?php if (!isset($_SESSION['user_id'])) { ?>
+
+<!-- ENTRANCE PAGE -->
+<form method="POST" class="bg-white p-6 rounded shadow-md w-96">
+    <h2 class="text-2xl font-bold text-center mb-4">Login to Vote</h2>
+
+    <input type="text" name="username" placeholder="Username" required
+           class="w-full p-2 border mb-3">
+
+    <input type="text" name="phone" placeholder="Phone Number" required
+           class="w-full p-2 border mb-3">
+
+    <input type="password" name="password" placeholder="Password" required
+           class="w-full p-2 border mb-3">
+
+    <button name="login"
+            class="w-full bg-blue-600 text-white py-2 rounded">
+        Enter
+    </button>
+</form>
+
+<?php } elseif ($_SESSION['has_voted'] == 0) { ?>
+
+<!-- VOTING PAGE -->
+<form method="POST" class="bg-white p-6 rounded shadow-md w-96">
+    <h2 class="text-xl font-bold text-center mb-4">Vote Your Candidate</h2>
+
+    <?php
+    $candidates = mysqli_query($conn, "SELECT * FROM candidates");
+    while ($row = mysqli_fetch_assoc($candidates)) {
+        echo "<div class='mb-2'>
+                <input type='radio' name='candidate' value='{$row['id']}' required>
+                <label class='ml-2'>{$row['name']}</label>
+              </div>";
+    }
+    ?>
+
+    <button name="vote"
+            class="w-full bg-green-600 text-white py-2 rounded mt-3">
+        Submit Vote
+    </button>
+</form>
+
+<?php } elseif ($is_admin) { ?>
+
+<!-- ADMIN RESULT PAGE -->
+<div class="bg-white p-6 rounded shadow-md w-96">
+    <h2 class="text-xl font-bold mb-4 text-center">Admin Results</h2>
+
+    <?php
+    $results = mysqli_query($conn, "SELECT * FROM candidates");
+    while ($row = mysqli_fetch_assoc($results)) {
+        echo "<p class='border p-2 mb-2'>
+                {$row['name']} : <b>{$row['votes']} votes</b>
+              </p>";
+    }
+    ?>
+</div>
+
+<?php } else { ?>
+
+<!-- AFTER VOTING -->
+<div class="bg-white p-6 rounded shadow-md w-96 text-center">
+    <h2 class="text-xl font-bold text-green-600">Thank You!</h2>
+    <p>You have already voted.</p>
+</div>
+
+<?php } ?>
+
+</body>
+</html>
